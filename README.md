@@ -1,8 +1,8 @@
-# Garam Godi (गरम गोदी)
+# Garam Godi (गरम गोदी) · Warm Lap
 
 A winter warmth watch for newborns. On cold nights, mothers of low-birth-weight babies answer five short questions by voice, tap or text, in Hindi or English. Their ASHA worker gets one short message saying which homes to visit first.
 
-- **Live app:** _add the Amplify URL_
+- **Live app:** https://main.d2kswu0qge7jq1.amplifyapp.com
 - **Video:** _add the YouTube link_
 
 > **Demo with synthetic data. Not medical advice. In an emergency in India, call 108.**
