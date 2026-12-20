@@ -1,0 +1,1 @@
+{"household": "1", "lang": "hi", "coldNight": true, "turns": ["पैर ठंडे लग रहे हैं", "दूध बिल्कुल नहीं पी रहा"], "expect": {"triage": "RED", "reasons": ["feeding_none", "feet_cold"]}}

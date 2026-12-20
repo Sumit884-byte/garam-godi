@@ -1,0 +1,1 @@
+{"household": "4", "lang": "hi", "coldNight": false, "turns": ["मौसम ठीक नहीं है", "गरम हैं", "पहले जैसा", "3 घंटे", "नहीं, आराम से जागता है", "पता नहीं"], "expect": {"triage": "AMBER", "reasons": ["incomplete"]}}

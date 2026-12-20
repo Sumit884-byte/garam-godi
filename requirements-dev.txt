@@ -1,0 +1,4 @@
+boto3
+moto[dynamodb,sns]
+pytest
+strands-agents==1.70.0

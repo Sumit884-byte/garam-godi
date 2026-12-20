@@ -1,0 +1,304 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Garam Godi - winter warmth watch for newborns (synthetic demo data)
+
+# The Create* parameters are set by infra/deploy.py. It looks for resources that
+# already exist under these names and reuses them instead of creating duplicates.
+Parameters:
+  HouseholdsTableName: {Type: String, Default: GaramGodi-Households}
+  CheckInsTableName: {Type: String, Default: GaramGodi-CheckIns}
+  SessionsTableName: {Type: String, Default: GaramGodi-Sessions}
+  TopicName: {Type: String, Default: GaramGodi-ASHA}
+  BedrockModelId: {Type: String, Default: anthropic.claude-haiku-5-5}
+  ExistingApiId: {Type: String, Default: "", Description: HTTP API to attach the routes to. Empty creates one.}
+  CreateStage: {Type: String, Default: "true", AllowedValues: ["true", "false"]}
+  CreateHouseholds: {Type: String, Default: "true", AllowedValues: ["true", "false"]}
+  CreateCheckIns: {Type: String, Default: "true", AllowedValues: ["true", "false"]}
+  CreateSessions: {Type: String, Default: "true", AllowedValues: ["true", "false"]}
+  CreateTopic: {Type: String, Default: "true", AllowedValues: ["true", "false"]}
+  CreateWebApp: {Type: String, Default: "true", AllowedValues: ["true", "false"]}
+
+Conditions:
+  NewApi: !Equals [!Ref ExistingApiId, ""]
+  NewStage: !Equals [!Ref CreateStage, "true"]
+  NewHouseholds: !Equals [!Ref CreateHouseholds, "true"]
+  NewCheckIns: !Equals [!Ref CreateCheckIns, "true"]
+  NewSessions: !Equals [!Ref CreateSessions, "true"]
+  NewTopic: !Equals [!Ref CreateTopic, "true"]
+  WebApp: !Equals [!Ref CreateWebApp, "true"]
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        HOUSEHOLDS_TABLE: !Ref HouseholdsTableName
+        CHECKINS_TABLE: !Ref CheckInsTableName
+        SESSIONS_TABLE: !Ref SessionsTableName
+        SNS_TOPIC_ARN: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${TopicName}
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+
+Resources:
+  # ---- Data ----
+  HouseholdsTable:
+    Type: AWS::DynamoDB::Table
+    Condition: NewHouseholds
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref HouseholdsTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}]
+
+  CheckInsTable:
+    Type: AWS::DynamoDB::Table
+    Condition: NewCheckIns
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref CheckInsTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+
+  SessionsTable:
+    Type: AWS::DynamoDB::Table
+    Condition: NewSessions
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref SessionsTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+
+  AshaTopic:
+    Type: AWS::SNS::Topic
+    Condition: NewTopic
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TopicName: !Ref TopicName
+
+  # ---- Functions. Each gets its own role with only what it uses. ----
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Households, ASHA list, dashboard and the demo cold-night trigger
+      CodeUri: ../build/backend
+      Handler: api.handler
+      Policies:
+        - Statement:
+            - Sid: ReadData
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:Scan]
+              Resource:
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${HouseholdsTableName}
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${CheckInsTableName}
+            - Sid: ColdNightState
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${SessionsTableName}
+
+  CheckinAgentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: The check-in conversation (Strands agent on Amazon Bedrock)
+      CodeUri: ../build/agent
+      Handler: checkin_agent.handler
+      Timeout: 29
+      MemorySize: 1024
+      Policies:
+        - Statement:
+            - Sid: InvokeClaude
+              Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/anthropic.claude-*
+                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*anthropic.claude-*
+            - Sid: ReadHouseholds
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Scan]
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${HouseholdsTableName}
+            - Sid: SaveCheckIns
+              Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:Query]
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${CheckInsTableName}
+            - Sid: Sessions
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${SessionsTableName}
+            - Sid: AlertAsha
+              Effect: Allow
+              Action: [sns:Publish, sns:ListSubscriptionsByTopic]
+              Resource: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${TopicName}
+
+  ColdNightFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Checks the Open-Meteo forecast for each village at 18:00 IST
+      CodeUri: ../build/backend
+      Handler: cold_night.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Scan
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${HouseholdsTableName}
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${SessionsTableName}
+      Events:
+        Evening:
+          Type: Schedule
+          Properties:
+            Schedule: cron(30 12 * * ? *) # 18:00 IST
+
+  AshaDigestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Sends the ASHA worker one ranked list at 21:00 IST
+      CodeUri: ../build/backend
+      Handler: asha_digest.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Scan
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${HouseholdsTableName}
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${CheckInsTableName}
+            - Effect: Allow
+              Action: [sns:Publish, sns:ListSubscriptionsByTopic]
+              Resource: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${TopicName}
+      Events:
+        Nightly:
+          Type: Schedule
+          Properties:
+            Schedule: cron(30 15 * * ? *) # 21:00 IST
+
+  # ---- HTTP API ----
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: NewApi
+    Properties: {Name: garam-godi, ProtocolType: HTTP}
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: NewStage
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings: {ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20}
+
+  ApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ApiFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  AgentIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt CheckinAgentFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  HouseholdRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      RouteKey: GET /households/{id}
+      Target: !Sub integrations/${ApiIntegration}
+
+  AshaRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      RouteKey: GET /asha/{ashaId}/tonight
+      Target: !Sub integrations/${ApiIntegration}
+
+  DashboardRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      RouteKey: GET /dashboard
+      Target: !Sub integrations/${ApiIntegration}
+
+  ColdNightRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      RouteKey: POST /admin/cold-night
+      Target: !Sub integrations/${ApiIntegration}
+
+  CorsRoute: # browsers send OPTIONS first; the function answers with the CORS headers
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      RouteKey: OPTIONS /{proxy+}
+      Target: !Sub integrations/${ApiIntegration}
+
+  CheckinRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+      RouteKey: POST /checkin/message
+      Target: !Sub integrations/${AgentIntegration}
+
+  ApiInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub
+        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Id}/*
+        - Id: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+
+  AgentInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref CheckinAgentFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub
+        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Id}/*
+        - Id: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+
+  # ---- Web app. deploy.py uploads the built files. ----
+  Web:
+    Type: AWS::Amplify::App
+    Condition: WebApp
+    Properties: {Name: garam-godi}
+
+  WebBranch:
+    Type: AWS::Amplify::Branch
+    Condition: WebApp
+    Properties: {AppId: !GetAtt Web.AppId, BranchName: main, Stage: PRODUCTION}
+
+Outputs:
+  ApiUrl:
+    Value: !Sub
+      - https://${Id}.execute-api.${AWS::Region}.amazonaws.com
+      - Id: !If [NewApi, !Ref HttpApi, !Ref ExistingApiId]
+  TopicArn:
+    Value: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${TopicName}
+  WebAppId:
+    Condition: WebApp
+    Value: !GetAtt Web.AppId
+  WebUrl:
+    Condition: WebApp
+    Value: !Sub https://main.${Web.DefaultDomain}

@@ -1,0 +1,1 @@
+{"household": "3", "lang": "hi", "coldNight": true, "turns": ["nahi, garam hain", "thoda kam pi raha hai", "ek ghanta", "aaram se uth jata hai", "nahi dhansti"], "expect": {"triage": "AMBER", "reasons": ["feeding_less", "kmc_low"]}}

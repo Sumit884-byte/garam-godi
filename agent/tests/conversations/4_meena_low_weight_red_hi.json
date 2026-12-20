@@ -1,0 +1,1 @@
+{"household": "2", "lang": "hi", "coldNight": false, "turns": ["haan thande hain"], "expect": {"triage": "RED", "reasons": ["feet_cold_low_weight"]}}

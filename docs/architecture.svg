@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800" viewBox="0 0 1400 800" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#3c4aa8"/></marker>
+    <style>
+      .box{fill:#fff;stroke:#3c4aa8;stroke-width:2}.fn{fill:#e6e9f8;stroke:#3c4aa8;stroke-width:2}.rule{fill:#232c6b}
+      .t{font-size:20px;font-weight:600;fill:#191d3a}.s{font-size:16px;fill:#595f82}.l{font-size:15px;fill:#3c4aa8}
+      .w{stroke:#3c4aa8;stroke-width:2;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1400" height="800" fill="#f5f6fb"/>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#191d3a">Garam Godi on AWS</text>
+  <text x="40" y="80" class="s">us-east-1, deployed with one SAM template. All data is synthetic.</text>
+
+  <!-- people and web -->
+  <rect class="box" x="40" y="250" width="200" height="100" rx="10"/><text class="t" x="60" y="292">Web app</text><text class="s" x="60" y="320">Amplify Hosting</text>
+  <text class="s" x="40" y="215">Mother, ASHA worker,</text><text class="s" x="40" y="236">health centre</text>
+  <rect class="box" x="330" y="250" width="180" height="100" rx="10"/><text class="t" x="350" y="292">API Gateway</text><text class="s" x="350" y="320">HTTP API</text>
+  <path class="w" d="M240 300H328"/>
+
+  <!-- functions -->
+  <rect class="fn" x="620" y="130" width="250" height="100" rx="10"/><text class="t" x="640" y="172">checkinAgent</text><text class="s" x="640" y="200">Lambda, Strands agent</text>
+  <rect class="fn" x="620" y="290" width="250" height="100" rx="10"/><text class="t" x="640" y="332">api</text><text class="s" x="640" y="360">Lambda, lists and dashboard</text>
+  <rect class="fn" x="620" y="450" width="250" height="100" rx="10"/><text class="t" x="640" y="492">coldNightCheck</text><text class="s" x="640" y="520">Lambda</text>
+  <rect class="fn" x="620" y="610" width="250" height="100" rx="10"/><text class="t" x="640" y="652">ashaDigest</text><text class="s" x="640" y="680">Lambda, ranked message</text>
+  <path class="w" d="M510 280H565V180H618"/><path class="w" d="M510 320H618"/>
+
+  <!-- schedule and weather -->
+  <rect class="box" x="330" y="530" width="180" height="100" rx="10"/><text class="t" x="350" y="572">EventBridge</text><text class="s" x="350" y="600">two schedules</text>
+  <path class="w" d="M510 560H565V500H618"/><text class="l" x="524" y="488">18:00 IST</text>
+  <path class="w" d="M510 600H565V660H618"/><text class="l" x="524" y="688">21:00 IST</text>
+
+  <!-- right side -->
+  <rect class="box" x="1090" y="60" width="270" height="90" rx="10"/><text class="t" x="1110" y="98">Amazon Bedrock</text><text class="s" x="1110" y="126">Claude reads her answers</text>
+  <rect class="rule" x="1090" y="180" width="270" height="90" rx="10"/><text x="1110" y="218" font-size="20" font-weight="600" fill="#fff">rules.py</text><text x="1110" y="246" font-size="16" fill="#cfd5f5">Fixed rules decide the level</text>
+  <rect class="box" x="1090" y="310" width="270" height="120" rx="10"/><text class="t" x="1110" y="348">DynamoDB</text><text class="s" x="1110" y="376">Households, CheckIns,</text><text class="s" x="1110" y="398">Sessions (1-day expiry)</text>
+  <rect class="box" x="1090" y="470" width="270" height="80" rx="10"/><text class="t" x="1110" y="505">Open-Meteo</text><text class="s" x="1110" y="532">Forecast minimum per village</text>
+  <rect class="box" x="1090" y="610" width="270" height="100" rx="10"/><text class="t" x="1110" y="652">SNS</text><text class="s" x="1110" y="680">Email or SMS to the ASHA</text>
+
+  <path class="w" d="M870 150H980V105H1088"/>
+  <path class="w" d="M870 180H980V225H1088"/>
+  <path class="w" d="M870 210H950V345H1088"/>
+  <path class="w" d="M870 340H930V370H1088"/>
+  <path class="w" d="M870 480H950V395H1088"/>
+  <path class="w" d="M870 510H1088"/>
+  <path class="w" d="M870 660H1088"/>
+  <text class="l" x="885" y="690">Also on a RED check-in</text>
+  <text x="620" y="760" class="s">Each function has its own IAM role with only the actions it uses. Logs go to CloudWatch.</text>
+</svg>
