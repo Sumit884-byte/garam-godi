@@ -28,7 +28,7 @@ export default function CheckinCard({ household }) {
                 Garam Godi Check-in
             </h2>
             <p className="text-sm text-gray-500">
-                Jaanch: {household?.motherName} | Janam vjan: {household?.birthWeightKg} kg
+                Jaanch: {household?.motherName} | Janam vajan: {household?.birthWeightKg} kg
             </p>
 
             {/* Feet Cold: Icon-based question (Literacy-free) */}
@@ -70,10 +70,10 @@ export default function CheckinCard({ household }) {
                             🚨 108 Call Karein
                         </a>
                         <a
-                            href="tel:+918877665544"  // Verified ASHA number
+                            href={`tel:${household?.ashaPhone || '+918877665544'}`}
                             className="flex-1 bg-white text-black text-center py-2 rounded font-bold flex items-center justify-center"
                         >
-                            📞 ASHA (Rekha) Ko Bullock
+                            📞 ASHA Ko Bulayein
                         </a>
                     </div>
                 </div>
@@ -82,7 +82,7 @@ export default function CheckinCard({ household }) {
                     onClick={handleEvaluate}
                     className="w-full bg-orange-600 text-white p-3 rounded-lg font-bold text-lg hover:bg-orange-700 flex items-center justify-center"
                 >
-                    {"Status Dekhein"} <span className="ml-2">✅</span>
+                    Status Dekhein <span className="ml-2">✅</span>
                 </button>
             )}
         </div>
