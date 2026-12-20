@@ -87,6 +87,7 @@ On Windows, set `PYTHONUTF8=1` if Hindi text shows as garbage in the terminal.
 | `agent/fallback_flow.py` | The scripted version |
 | `agent/prompts/` | System prompts, Hindi and English |
 | `web/src/` | React app: `Mother.jsx`, `Asha.jsx`, `Dashboard.jsx`, text in `strings.js` |
+| `infra/make_voice.py`, `web/src/voice.js` | Read-aloud: every fixed sentence pre-recorded with the Kokoro voice into `web/public/voice/`. Run the script again after changing `backend/texts.py`. |
 
 ### API
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { Icon, Level } from './ui.jsx'
+import { canSpeak, hush, say } from './voice.js'
 
 const HOMES = {
   hi: ['सुनीता', 'मीना', 'राधा', 'कविता', 'पूजा', 'गीता', 'शबनम', 'अनीता', 'ममता', 'फ़रीदा', 'लक्ष्मी', 'सीमा'],
@@ -8,16 +9,15 @@ const HOMES = {
 }
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
 
-function say(text, lang) {
-  if (!window.speechSynthesis) return
-  speechSynthesis.cancel()
-  const u = new SpeechSynthesisUtterance(text)
-  u.lang = lang === 'hi' ? 'hi-IN' : 'en-IN'
-  u.rate = 0.9
-  speechSynthesis.speak(u)
+// SpeechRecognition error codes -> what to tell the mother
+const MIC_ERRORS = {
+  'not-allowed': (t) => t.micBlocked,
+  'service-not-allowed': (t) => t.micUnsupported, // e.g. Chromium browsers without Google's speech service
+  network: (t) => t.micUnsupported,
+  'language-not-supported': (t) => t.micUnsupported,
+  'audio-capture': (t) => t.micNoDevice,
+  'no-speech': (t) => t.micSilent,
 }
-
-const hush = () => window.speechSynthesis?.cancel()
 
 function Result({ t, result, onAgain }) {
   const card = useRef(null)
@@ -76,7 +76,11 @@ export default function Mother({ t, lang }) {
   useEffect(() => {
     api.household(home, lang).then(setInfo, () => setInfo(null))
     post('')
-    return () => mic.current?.abort()
+    return () => {
+      const rec = mic.current
+      mic.current = null // so its onend does not send into the new session
+      rec?.abort()
+    }
   }, [session, lang])
 
   useEffect(() => {
@@ -104,21 +108,44 @@ export default function Mother({ t, lang }) {
 
   function listen() {
     if (status === 'listening') {
-      mic.current.stop()
+      mic.current?.stop()
       return
     }
     hush()
+    mic.current?.abort()
     const rec = new Recognition()
     mic.current = rec
     rec.lang = lang === 'hi' ? 'hi-IN' : 'en-IN'
-    rec.onresult = (e) => send(e.results[0][0].transcript)
-    rec.onerror = (e) => {
-      if (e.error !== 'aborted') setProblem({ message: e.error === 'no-speech' ? t.micSilent : t.micBlocked })
+    rec.interimResults = true // show the words as they are heard
+    rec.maxAlternatives = 1
+    let heard = ''
+    let failed = false
+    rec.onresult = (e) => {
+      heard = Array.from(e.results, (r) => r[0].transcript).join(' ').trim()
+      setText(heard)
     }
-    rec.onend = () => setStatus((s) => (s === 'listening' ? 'idle' : s))
+    rec.onerror = (e) => {
+      if (e.error === 'aborted') return
+      failed = true
+      setProblem({ message: MIC_ERRORS[e.error]?.(t) ?? t.micBlocked })
+    }
+    rec.onend = () => {
+      if (mic.current !== rec) return // a newer recording took over
+      mic.current = null
+      setStatus((s) => (s === 'listening' ? 'idle' : s))
+      if (heard) send(heard)
+      else if (!failed) setProblem({ message: t.micSilent })
+    }
     setProblem(null)
+    setText('')
     setStatus('listening')
-    rec.start()
+    try {
+      rec.start()
+    } catch {
+      mic.current = null
+      setStatus('idle')
+      setProblem({ message: t.micBlocked })
+    }
   }
 
   function toggleAloud() {
@@ -158,7 +185,7 @@ export default function Mother({ t, lang }) {
         <div className="answer">
           <div className="answer-top">
             <span className="muted">{t.of(turn.progress.answered, turn.progress.total)}</span>
-            {window.speechSynthesis && (
+            {canSpeak && (
               <button className="quiet" aria-pressed={aloud} onClick={toggleAloud}>
                 <Icon name={aloud ? 'sound' : 'mute'} />{t.readAloud}
               </button>
